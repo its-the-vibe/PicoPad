@@ -4,7 +4,7 @@ from machine import Pin
 import wifi
 from secrets import GITHUB_REPO
 
-wifi = wifi.WiFi()
+wifi = wifi.Wifi()
 
 def bootstrap():
     wifi.connect()
