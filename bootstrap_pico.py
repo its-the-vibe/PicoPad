@@ -12,4 +12,4 @@ def bootstrap():
     lib.updater.check_for_updates(GITHUB_REPO)
 
 def shutdown():
-    wifi.disconnect()
+    wifi.disconnect(flash=True)
