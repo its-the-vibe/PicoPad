@@ -14,11 +14,9 @@ from gui.core.tgui import ssd, display, touch
 from gui.core.writer import CWriter
 import gui.fonts.font10 as font
 from gui.core.colors import *
-
 import bootstrap
-import wifi
 
-wifi = wifi.WiFi()
+bootstrap.bootstrap()
 
 wri = CWriter(ssd, font, GREEN, BLACK, verbose=False)
 
@@ -51,9 +49,7 @@ def main():
         time.sleep_ms(100)
     display.clr_scr()
     ssd.show()
-    wifi.disconnect()
-
-
+    bootstrap.shutdown()
 
 s = """
 For each point touched, display row and column values. These represent display coordinates.
