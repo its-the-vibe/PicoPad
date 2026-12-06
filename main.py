@@ -10,13 +10,16 @@
 
 import touch_setup  # Create a display instance
 import time
-from lib.gui.core.tgui import ssd, display, touch
-from lib.gui.core.writer import CWriter
-import lib.gui.fonts.font10 as font
-from lib.gui.core.colors import *
+from gui.core.tgui import ssd, display, touch
+from gui.core.writer import CWriter
+import gui.fonts.font10 as font
+from gui.core.colors import *
+
+import bootstrap
+
+bootstrap.bootstrap()
 
 wri = CWriter(ssd, font, GREEN, BLACK, verbose=False)
-
 
 def main():
     rw = 50  # rect width
@@ -24,7 +27,7 @@ def main():
     rcol = ssd.width // 2 - rw // 2
     rrow = ssd.height // 2 - rh // 2
     ssd.rect(rcol, rrow, rw, rh, RED)
-    display.print_centred(wri, ssd.width // 2, ssd.height // 2, "Quit", RED)
+    display.print_centred(wri, ssd.width // 2, ssd.height // 2, "Quit", YELLOW)
     display.print_left(wri, 2, 2, f"Touch points, check row & col.")
     display.print_left(wri, 2, 30, f"row = ", YELLOW)
     display.print_left(wri, 2, 60, f"col = ", YELLOW)

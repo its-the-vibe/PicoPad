@@ -6,8 +6,13 @@ MPREMOTE = mpremote connect port:rfc2217://localhost:$(PORT)
 bootstrap:
 	mpremote fs cp secrets.py :secrets.py
 	mpremote mip install github:its-the-vibe/TinyUpdater/updater.py
-	mpremote mip install github:peterhinch/micropython-touch
-	mpremote run bootstrap.py
+# 	mpremote fs cp -r gui :
+# 	mpremote fs cp -r touch :
+	mpremote fs mkdir drivers
+	mpremote fs cp drivers/boolpalette.py :drivers/boolpalette.py
+	mpremote fs cp bootstrap_pico.py :bootstrap.py
+	mpremote fs cp touch_setup.pico.py :touch_setup.py
+	mpremote run bootstrap_pico.py
 
 deploy:
 	mpremote fs cp main.py :main.py
