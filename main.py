@@ -10,12 +10,13 @@
 
 import touch_setup  # Create a display instance
 import time
-from gui.core.tgui import Screen, ssd, display, touch
-from gui.widgets import Button, RadioButtons, CloseButton, Listbox, Dropdown, DialogBox, Label
+from gui.core.tgui import Screen, ssd
+from gui.widgets import Button, CloseButton, Label
 from gui.core.writer import CWriter
 import gui.fonts.font10 as font
 from gui.core.colors import *
 import bootstrap
+import gc
 
 bootstrap.bootstrap()
 
@@ -25,7 +26,10 @@ import network_requests
 quote = network_requests.thought_for_the_day()
 #print(quote)
 
+tube_status = network_requests.tube_status()
+
 weather = network_requests.weather()
+gc.collect()
 
 # Defining a button in this way enables it to be re-used on
 # multiple Screen instances. Note that a Screen class is
@@ -81,8 +85,7 @@ class TubeScreen(Screen):
         col = 20
         row = 20
         Label(wri, row, col, "Tube Status")
-        tube_status = network_requests.tube_status()
-
+        gc.collect()
         for line in tube_status:
             Label(wri, row + 20 + tube_status.index(line) * 18, col, f"{line['name']}: {line['lineStatuses'][0]['statusSeverityDescription']}")
         
