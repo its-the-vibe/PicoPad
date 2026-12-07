@@ -2,6 +2,7 @@
     "files": [
         "main.py",
         "ili9486_16bit.py",
-        "wifi.py"
+        "wifi.py",
+        "network_requests.py"
     ]
 }

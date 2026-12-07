@@ -10,7 +10,8 @@
 
 import touch_setup  # Create a display instance
 import time
-from gui.core.tgui import ssd, display, touch
+from gui.core.tgui import Screen, ssd, display, touch
+from gui.widgets import Button, RadioButtons, CloseButton, Listbox, Dropdown, DialogBox, Label
 from gui.core.writer import CWriter
 import gui.fonts.font10 as font
 from gui.core.colors import *
@@ -20,41 +21,99 @@ bootstrap.bootstrap()
 
 wri = CWriter(ssd, font, GREEN, BLACK, verbose=False)
 
-def main():
-    rw = 50  # rect width
-    rh = 30  # height
-    rcol = ssd.width // 2 - rw // 2
-    rrow = ssd.height // 2 - rh // 2
-    ssd.rect(rcol, rrow, rw, rh, RED)
-    display.print_centred(wri, ssd.width // 2, ssd.height // 2, "Quit", BLUE)
-    display.print_left(wri, 2, 2, f"Touch points, check row & col.")
-    display.print_left(wri, 2, 30, f"row = ", YELLOW)
-    display.print_left(wri, 2, 60, f"col = ", YELLOW)
-    display.print_left(wri, 2, 90, f"x = ", CYAN)
-    display.print_left(wri, 2, 120, f"y = ", CYAN)
-    ssd.show()
-    while True:
-        if touch.poll():
-            tr = touch.row
-            tc = touch.col
-            tx = touch._x
-            ty = touch._y
-            display.print_left(wri, 40, 30, f"{tr:04d}", YELLOW)
-            display.print_left(wri, 40, 60, f"{tc:04d}", YELLOW)
-            display.print_left(wri, 40, 90, f"{tx:04d}", CYAN)
-            display.print_left(wri, 40, 120, f"{ty:04d}", CYAN)
-            ssd.show()
-            if (rcol < tc < rcol + rw) and (rrow < tr < (rrow + rh)):
-                break
-        time.sleep_ms(100)
-    display.clr_scr()
-    ssd.show()
-    bootstrap.shutdown()
+import network_requests
+quote = network_requests.thought_for_the_day()
+#print(quote)
 
-s = """
-For each point touched, display row and column values. These represent display coordinates.
-The raw x and y values from the touch panel are also displayed. These should each cover an
-approximate range of 0-4095 for 12-bit touch panels.
-"""
-print(s)
+weather = network_requests.weather()
+
+# Defining a button in this way enables it to be re-used on
+# multiple Screen instances. Note that a Screen class is
+# passed, not an instance.
+def navbutton(wri, row, col, cls_screen, text=""):
+    def nav(button):
+        Screen.change(cls_screen, Screen.REPLACE)  # Callback
+
+    Button(wri, row, col, callback=nav, text=text, height=300, width=220, fgcolor=BLACK)
+
+
+def closebutton(wri):
+    CloseButton(wri, bgcolor=BLACK)
+
+def wrap_labels(wri, row, col, text, max_chars=52, height=None):
+    """Create one label per word-wrapped line, splitting oversized words."""
+    if max_chars <= 0:
+        raise ValueError("max_chars must be positive")
+
+    result = []
+    line = ""
+    for word in text.split():
+        if line and len(line) + 1 + len(word) > max_chars:
+            result.append(Label(wri, row + len(result) * (height or wri.height), col, line))
+            line = ""
+        while len(word) > max_chars:
+            result.append(Label(wri, row + len(result) * (height or wri.height), col, word[:max_chars]))
+            word = word[max_chars:]
+        line = line + " " + word if line else word
+    if line:
+        result.append(Label(wri, row + len(result) * (height or wri.height), col, line))
+    return result
+
+class QuoteScreen(Screen):
+    def __init__(self):
+        super().__init__()
+        navbutton(wri, 10, 10, WeatherScreen)
+        navbutton(wri, 10, 250, TubeScreen)
+        row = 20
+        col = 20
+        Label(wri, row, col, "Quote for the day:")
+        max_chars = 50
+        wrap_labels(wri, row + 20, col, quote, max_chars, height=20)
+        # wrap_labels(wri, 200, col,
+        #        "123456789012345678901234567890123456789012345678901234567890", max_chars, height=20)
+        closebutton(wri)
+    
+class TubeScreen(Screen):
+    def __init__(self):        
+        super().__init__()        
+        navbutton(wri, 10, 10, QuoteScreen)
+        navbutton(wri, 10, 250, WeatherScreen)
+        col = 20
+        row = 20
+        Label(wri, row, col, "Tube Status")
+        tube_status = network_requests.tube_status()
+
+        for line in tube_status:
+            Label(wri, row + 20 + tube_status.index(line) * 18, col, f"{line['name']}: {line['lineStatuses'][0]['statusSeverityDescription']}")
+        
+        closebutton(wri)
+
+class WeatherScreen(Screen):
+    def __init__(self):
+        super().__init__()
+        self.weather = weather
+        weather_desc = self.weather['current_condition'][0]['weatherDesc'][0]['value']
+        temp_C = self.weather['current_condition'][0]['temp_C']
+        max_temp_C = self.weather['weather'][0]['maxtempC']
+        min_temp_C = self.weather['weather'][0]['mintempC']
+        sunrise = self.weather['weather'][0]['astronomy'][0]['sunrise']
+        sunset = self.weather['weather'][0]['astronomy'][0]['sunset']
+                
+        navbutton(wri, 10, 10, TubeScreen)
+        navbutton(wri, 10, 250, QuoteScreen)
+        col = 20
+        row = 20
+        Label(wri, row, col, "Weather:")
+        Label(wri, row + 20, col, f"Description: {weather_desc}")
+        Label(wri, row + 40, col, f"Temperature: {temp_C}°C")
+        Label(wri, row + 60, col, f"Max Temp: {max_temp_C}°C")
+        Label(wri, row + 80, col, f"Min Temp: {min_temp_C}°C")
+        Label(wri, row + 100, col, f"Sunrise: {sunrise}")
+        Label(wri, row + 120, col, f"Sunset: {sunset}")
+        closebutton(wri)
+
+def main():
+    Screen.change(QuoteScreen)
+
 main()
+bootstrap.shutdown()
