@@ -120,24 +120,30 @@ class WeatherScreen(Screen):
     def __init__(self):
         super().__init__()
         self.weather = weather
-        weather_desc = self.weather['current_condition'][0]['weatherDesc'][0]['value']
-        temp_C = self.weather['current_condition'][0]['temp_C']
-        max_temp_C = self.weather['weather'][0]['maxtempC']
-        min_temp_C = self.weather['weather'][0]['mintempC']
-        sunrise = self.weather['weather'][0]['astronomy'][0]['sunrise']
-        sunset = self.weather['weather'][0]['astronomy'][0]['sunset']
-                
+        if self.weather is not None:
+            weather_desc = self.weather['current_condition'][0]['weatherDesc'][0]['value']
+            temp_C = self.weather['current_condition'][0]['temp_C']
+            max_temp_C = self.weather['weather'][0]['maxtempC']
+            min_temp_C = self.weather['weather'][0]['mintempC']
+            sunrise = self.weather['weather'][0]['astronomy'][0]['sunrise']
+            sunset = self.weather['weather'][0]['astronomy'][0]['sunset']
+
         navbutton(wri, 10, 10, TubeScreen)
         navbutton(wri, 10, 250, QuoteScreen)
+
         col = 20
         row = 20
         Label(wri, row, col, "Weather:")
-        Label(wri, row + 20, col, f"Description: {weather_desc}")
-        Label(wri, row + 40, col, f"Temperature: {temp_C}°C")
-        Label(wri, row + 60, col, f"Max Temp: {max_temp_C}°C")
-        Label(wri, row + 80, col, f"Min Temp: {min_temp_C}°C")
-        Label(wri, row + 100, col, f"Sunrise: {sunrise}")
-        Label(wri, row + 120, col, f"Sunset: {sunset}")
+        if self.weather is None:
+            Label(wri, row + 20, col, "Weather data not available.")
+        else:
+            Label(wri, row + 20, col, f"Description: {weather_desc}")
+            Label(wri, row + 40, col, f"Temperature: {temp_C}°C")
+            Label(wri, row + 60, col, f"Max Temp: {max_temp_C}°C")
+            Label(wri, row + 80, col, f"Min Temp: {min_temp_C}°C")
+            Label(wri, row + 100, col, f"Sunrise: {sunrise}")
+            Label(wri, row + 120, col, f"Sunset: {sunset}")
+
         closebutton(wri)
 
 def main():
