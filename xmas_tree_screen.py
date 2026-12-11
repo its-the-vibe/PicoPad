@@ -3,7 +3,7 @@ import random
 
 from gui.core.tgui import Screen, ssd
 from gui.core.colors import (
-    BLACK, CYAN, DARKBLUE, DARKGREEN, GREEN, GREY, LIGHTGREEN, LIGHTRED,
+    BLACK, BLUE, CYAN, DARKBLUE, DARKGREEN, GREEN, GREY, LIGHTGREEN, LIGHTRED,
     MAGENTA, RED, WHITE, YELLOW,
 )
 from gui.widgets import CloseButton
@@ -23,6 +23,25 @@ class XmasTreeScreen(Screen):
         x1, y1 = self._point(x1, y1)
         x2, y2 = self._point(x2, y2)
         ssd.line(x1, y1, x2, y2, color)
+
+    def _fill_rect(self, x, y, width, height, color):
+        x1, y1 = self._point(x, y)
+        x2, y2 = self._point(x + width - 1, y + height - 1)
+        ssd.fill_rect(min(x1, x2), min(y1, y2), abs(x2 - x1) + 1, abs(y2 - y1) + 1, color)
+
+    def _present(self, x, y, width, height, color, ribbon):
+        self._fill_rect(x, y, width, height, color)
+        ribbon_width = max(1, width // 12)
+        ribbon_height = max(1, height // 12)
+        cx = x + width // 2
+        self._fill_rect(cx - ribbon_width // 2, y, ribbon_width, height, ribbon)
+        self._fill_rect(x, y + height // 2, width, ribbon_height, ribbon)
+        bow_width = width // 5
+        bow_height = height // 6
+        self._line(cx, y, cx - bow_width, y - bow_height, ribbon)
+        self._line(cx - bow_width, y - bow_height, cx - bow_width, y, ribbon)
+        self._line(cx, y, cx + bow_width, y - bow_height, ribbon)
+        self._line(cx + bow_width, y - bow_height, cx + bow_width, y, ribbon)
 
     def _ornament(self, index):
         x, y, dim, bright = self.ornaments[index]
@@ -72,6 +91,13 @@ class XmasTreeScreen(Screen):
         self._line(cx - diagonal, star_y + diagonal, cx + diagonal, star_y - diagonal, YELLOW)
         for i in range(len(self.ornaments)):
             self._ornament(i)
+        for x, y, box_width, box_height, color, ribbon in (
+            (17, 89, 19, 8, RED, WHITE),
+            (40, 88, 19, 9, BLUE, YELLOW),
+            (63, 90, 19, 7, YELLOW, RED),
+        ):
+            self._present(width * x // 100, height * y // 100,
+                          width * box_width // 100, height * box_height // 100, color, ribbon)
         self.reg_task(self.sparkle(), True)
 
     async def sparkle(self):

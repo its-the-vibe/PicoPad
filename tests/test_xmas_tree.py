@@ -23,6 +23,9 @@ class FakeDisplay:
     def pixel(self, x, y, color):
         self.calls.append(("pixel", x, y, color))
 
+    def fill_rect(self, x, y, width, height, color):
+        self.calls.append(("fill_rect", x, y, width, height, color))
+
 
 class FakeLock:
     async def __aenter__(self):
@@ -57,7 +60,7 @@ class XmasTreeTest(unittest.TestCase):
             "gui.core.colors": colors,
             "gui.widgets": widgets,
         }
-        for i, name in enumerate(("BLACK", "LIGHTRED", "RED", "GREY", "YELLOW", "DARKBLUE",
+        for i, name in enumerate(("BLACK", "BLUE", "LIGHTRED", "RED", "GREY", "YELLOW", "DARKBLUE",
                                   "CYAN", "MAGENTA", "DARKGREEN", "LIGHTGREEN", "GREEN", "WHITE")):
             setattr(colors, name, i)
         spec = importlib.util.spec_from_file_location("xmas_tree_screen", source)
@@ -113,6 +116,9 @@ class XmasTreeTest(unittest.TestCase):
             if kind == "line":
                 _, x1, y1, x2, y2, color = original
                 self.assertEqual(transformed, (kind, 479 - y1, x1, 479 - y2, x2, color))
+            elif kind == "fill_rect":
+                _, x, y, width, height, color = original
+                self.assertEqual(transformed, (kind, 480 - y - height, x, height, width, color))
             else:
                 self.assertEqual(transformed[:3], (kind, 479 - original[2], original[1]))
                 self.assertEqual(transformed[3:], original[3:])
@@ -123,6 +129,33 @@ class XmasTreeTest(unittest.TestCase):
             elif call[0] == "ellipse":
                 self.assertTrue(call[3] <= call[1] < 320 - call[3])
                 self.assertTrue(call[4] <= call[2] < 480 - call[4])
+            elif call[0] == "fill_rect":
+                self.assertTrue(0 <= call[1] and call[1] + call[3] <= 320)
+                self.assertTrue(0 <= call[2] and call[2] + call[4] <= 480)
+
+    def test_presents_have_colored_boxes_and_crossed_ribbons(self):
+        for dimensions in ((320, 480), (480, 320)):
+            with self.subTest(dimensions=dimensions):
+                screen, display, colors = self.make_screen(*dimensions)
+                screen.after_open()
+
+                def rectangle_color(x, y):
+                    x, y = screen._point(x, y)
+                    for kind, left, top, width, height, color in reversed(
+                        [call for call in display.calls if call[0] == "fill_rect"]
+                    ):
+                        if left <= x < left + width and top <= y < top + height:
+                            return color
+                    return None
+
+                for x, y, width, height, box, ribbon in (
+                    (54, 427, 60, 38, "RED", "WHITE"),
+                    (128, 422, 60, 43, "BLUE", "YELLOW"),
+                    (201, 432, 60, 33, "YELLOW", "RED"),
+                ):
+                    self.assertEqual(rectangle_color(x + 4, y + 4), colors[box])
+                    self.assertEqual(rectangle_color(x + width // 2, y + 4), colors[ribbon])
+                    self.assertEqual(rectangle_color(x + 4, y + height // 2), colors[ribbon])
 
     def test_sparkle_toggles_and_locks_framebuffer(self):
         screen, display, namespace = self.make_screen(480, 320)
