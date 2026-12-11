@@ -1,7 +1,11 @@
 import ast
 import asyncio
+import importlib.util
 from pathlib import Path
+import sys
+import types
 import unittest
+from unittest.mock import patch
 
 
 class FakeDisplay:
@@ -38,23 +42,59 @@ class FakeScreen:
 
 class XmasTreeTest(unittest.TestCase):
     def make_screen(self, width, height):
+        source = Path(__file__).resolve().parents[1] / "xmas_tree_screen.py"
+        display = FakeDisplay(width, height)
+        tgui = types.ModuleType("gui.core.tgui")
+        tgui.Screen, tgui.ssd = FakeScreen, display
+        colors = types.ModuleType("gui.core.colors")
+        widgets = types.ModuleType("gui.widgets")
+        close_calls = []
+        widgets.CloseButton = lambda writer, **kwargs: close_calls.append((writer, kwargs))
+        modules = {
+            "gui": types.ModuleType("gui"),
+            "gui.core": types.ModuleType("gui.core"),
+            "gui.core.tgui": tgui,
+            "gui.core.colors": colors,
+            "gui.widgets": widgets,
+        }
+        for i, name in enumerate(("BLACK", "LIGHTRED", "RED", "GREY", "YELLOW", "DARKBLUE",
+                                  "CYAN", "MAGENTA", "DARKGREEN", "LIGHTGREEN", "GREEN", "WHITE")):
+            setattr(colors, name, i)
+        spec = importlib.util.spec_from_file_location("xmas_tree_screen", source)
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, modules):
+            spec.loader.exec_module(module)
+        writer = object()
+        screen = module.XmasTreeScreen(writer)
+        self.assertEqual(close_calls, [(writer, {"bgcolor": colors.BLACK})])
+        return screen, display, vars(module)
+
+    def test_menu_passes_writer_to_tree_and_opens_quote_without_arguments(self):
         source = Path(__file__).resolve().parents[1] / "main.py"
         tree = ast.parse(source.read_text())
-        node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "XmasTreeScreen")
-        display = FakeDisplay(width, height)
+        nodes = [node for node in tree.body if getattr(node, "name", None) in ("menubutton", "MenuScreen")]
+        buttons = []
+        changes = []
+
+        class MenuBase:
+            @staticmethod
+            def change(screen, **kwargs):
+                changes.append((screen, kwargs))
+
+        def button(*args, **kwargs):
+            buttons.append(kwargs["callback"])
+
+        writer = object()
+        quote, xmas = object(), object()
         namespace = {
-            "Screen": FakeScreen,
-            "ssd": display,
-            "closebutton": lambda writer: None,
-            "wri": object(),
-            "asyncio": asyncio,
-            "random": None,
+            "Screen": MenuBase, "Button": button, "wri": writer,
+            "QuoteScreen": quote, "XmasTreeScreen": xmas, "closebutton": lambda writer: None,
         }
-        for i, name in enumerate(("LIGHTRED", "RED", "GREY", "YELLOW", "DARKBLUE",
-                                  "CYAN", "MAGENTA", "DARKGREEN", "LIGHTGREEN", "GREEN", "WHITE")):
-            namespace[name] = i
-        exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), namespace)
-        return namespace["XmasTreeScreen"](), display, namespace
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), namespace)
+        namespace["MenuScreen"]()
+        for callback in buttons:
+            callback(None)
+        self.assertEqual(changes, [(quote, {"args": ()}), (xmas, {"args": (writer,)})])
 
     def test_portrait_layout_rotates_into_landscape_framebuffer(self):
         portrait, direct, _ = self.make_screen(320, 480)

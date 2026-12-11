@@ -15,6 +15,7 @@ bootstrap:
 	mpremote run bootstrap_pico.py
 
 deploy:
+	mpremote fs cp xmas_tree_screen.py :xmas_tree_screen.py
 	mpremote fs cp main.py :main.py
 	mpremote fs cp secrets.py :secrets.py
 	mpremote fs cp touch_setup.py :touch_setup.py
@@ -23,4 +24,5 @@ deploy:
 	mpremote run main.py
 
 dev:
+	$(MPREMOTE) fs cp xmas_tree_screen.py :xmas_tree_screen.py
 	$(MPREMOTE) run main.py
