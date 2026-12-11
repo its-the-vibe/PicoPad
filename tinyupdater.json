@@ -2,6 +2,7 @@
     "files": [
         "main.py",
         "xmas_tree_screen.py",
+        "pixel_tree_screen.py",
         "ili9486_16bit.py",
         "wifi.py",
         "network_requests.py"

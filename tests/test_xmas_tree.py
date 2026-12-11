@@ -54,6 +54,10 @@ class FakeDisplay:
         for row in range(y, y + height):
             self.pixels[row * self.width + x:row * self.width + x + width] = [color] * width
 
+    def fill(self, color):
+        self.calls.append(("fill", color))
+        self.pixels[:] = [color] * len(self.pixels)
+
 
 class FakeLock:
     async def __aenter__(self):
@@ -133,12 +137,14 @@ class XmasTreeTest(unittest.TestCase):
         self.assertEqual(close_calls, [(writer, {"bgcolor": colors.BLACK})])
         return screen, display, vars(module)
 
-    def test_menu_passes_writer_to_tree_and_opens_quote_without_arguments(self):
+    def test_menu_routes_to_xmas_submenu_and_both_trees(self):
         source = Path(__file__).resolve().parents[1] / "main.py"
         tree = ast.parse(source.read_text())
-        nodes = [node for node in tree.body if getattr(node, "name", None) in ("menubutton", "MenuScreen")]
+        nodes = [node for node in tree.body if getattr(node, "name", None)
+                 in ("menubutton", "MenuScreen", "XmasMenuScreen")]
         buttons = []
         changes = []
+        closes = []
 
         class MenuBase:
             @staticmethod
@@ -149,16 +155,27 @@ class XmasTreeTest(unittest.TestCase):
             buttons.append(kwargs["callback"])
 
         writer = object()
-        quote, xmas = object(), object()
+        quote, xmas, pixel = object(), object(), object()
         namespace = {
             "Screen": MenuBase, "Button": button, "wri": writer,
-            "QuoteScreen": quote, "XmasTreeScreen": xmas, "closebutton": lambda writer: None,
+            "QuoteScreen": quote, "XmasTreeScreen": xmas, "PixelTreeScreen": pixel,
+            "closebutton": lambda writer: closes.append(writer),
         }
         exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), namespace)
         namespace["MenuScreen"]()
+        self.assertEqual(len(buttons), 2)
         for callback in buttons:
             callback(None)
-        self.assertEqual(changes, [(quote, {"args": ()}), (xmas, {"args": (writer,)})])
+        self.assertEqual(changes, [(quote, {"args": ()}), (namespace["XmasMenuScreen"], {"args": ()})])
+        buttons.clear()
+        changes.clear()
+        namespace["XmasMenuScreen"]()
+        self.assertEqual(len(buttons), 2)
+        for callback in buttons:
+            callback(None)
+        self.assertEqual(changes, [(xmas, {"args": (writer,)}),
+                                   (pixel, {"args": (writer,)})])
+        self.assertEqual(closes, [writer, writer])
 
     def test_portrait_layout_rotates_into_landscape_framebuffer(self):
         portrait, direct, _ = self.make_screen(320, 480)

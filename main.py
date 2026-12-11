@@ -21,6 +21,7 @@ import gc
 bootstrap.bootstrap()
 
 from xmas_tree_screen import XmasTreeScreen
+from pixel_tree_screen import PixelTreeScreen
 
 wri = CWriter(ssd, font, GREEN, BLACK, verbose=False)
 
@@ -77,7 +78,14 @@ class MenuScreen(Screen):
         start_col = 20
         spacing = 240
         menubutton(wri, start_row, start_col, QuoteScreen, text=" Morning Dash ")
-        menubutton(wri, start_row, start_col + spacing, XmasTreeScreen, text=" Xmas Tree ", screen_args=(wri,))
+        menubutton(wri, start_row, start_col + spacing, XmasMenuScreen, text=" Xmas ")
+        closebutton(wri)
+
+class XmasMenuScreen(Screen):
+    def __init__(self):
+        super().__init__()
+        menubutton(wri, 20, 20, XmasTreeScreen, text=" Classic Tree ", screen_args=(wri,))
+        menubutton(wri, 20, 260, PixelTreeScreen, text=" Pixel Tree ", screen_args=(wri,))
         closebutton(wri)
 
 class QuoteScreen(Screen):
