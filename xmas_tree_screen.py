@@ -12,7 +12,7 @@ from gui.widgets import CloseButton
 class XmasTreeScreen(Screen):
     def __init__(self, wri):
         super().__init__()
-        CloseButton(wri, bgcolor=BLACK)
+        self.close_button = CloseButton(wri, bgcolor=BLACK)
 
     def _point(self, x, y):
         if ssd.width > ssd.height:
@@ -51,9 +51,40 @@ class XmasTreeScreen(Screen):
         if self.lit[index]:
             ssd.pixel(x, y, WHITE)
 
+    def _sky_color(self, y):
+        return ssd.rgb(0, 4 + 16 * y // (self.sky_height - 1),
+                       32 + 48 * y // (self.sky_height - 1))
+
+    def _snow_step(self):
+        for x, y, visible in self.snow:
+            if visible:
+                for dy in range(2):
+                    for dx in range(2):
+                        px, py = self._point(x + dx, y + dy)
+                        if ssd.pixel(px, py) == WHITE:
+                            ssd.pixel(px, py, self._sky_color(y + dy))
+
+        updated = []
+        for x, y, _ in self.snow:
+            y = (y + 3) % (self.sky_height - 1)
+            visible = True
+            for dy in range(2):
+                for dx in range(2):
+                    px, py = self._point(x + dx, y + dy)
+                    if ssd.pixel(px, py) != self._sky_color(y + dy):
+                        visible = False
+            if visible:
+                for dy in range(2):
+                    for dx in range(2):
+                        px, py = self._point(x + dx, y + dy)
+                        ssd.pixel(px, py, WHITE)
+            updated.append((x, y, visible))
+        self.snow = updated
+
     def after_open(self):
         width = min(ssd.width, ssd.height)
         height = max(ssd.width, ssd.height)
+        self.sky_height = height
         cx = width // 2
         self.radius = max(2, width // 80)
         self.lit = [False] * 12
@@ -67,6 +98,9 @@ class XmasTreeScreen(Screen):
             (width * x // 100, height * y // 100) + colors[i % len(colors)]
             for i, (x, y) in enumerate(positions)
         ]
+
+        for y in range(height):
+            self._line(0, y, width - 1, y, self._sky_color(y))
 
         # Draw trunk and overlapping branches in portrait coordinates.
         for y in range(height * 83 // 100, height * 94 // 100):
@@ -98,6 +132,10 @@ class XmasTreeScreen(Screen):
         ):
             self._present(width * x // 100, height * y // 100,
                           width * box_width // 100, height * box_height // 100, color, ribbon)
+        self.close_button.show()
+        self.snow = [((19 + i * 73) % (width - 1), (11 + i * 113) % (height - 1), False)
+                     for i in range(20)]
+        self._snow_step()
         self.reg_task(self.sparkle(), True)
 
     async def sparkle(self):
@@ -107,3 +145,4 @@ class XmasTreeScreen(Screen):
             async with Screen.rfsh_lock:
                 self.lit[index] = not self.lit[index]
                 self._ornament(index)
+                self._snow_step()

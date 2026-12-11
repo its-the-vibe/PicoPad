@@ -13,18 +13,46 @@ class FakeDisplay:
         self.width = width
         self.height = height
         self.calls = []
+        self.pixels = [0] * (width * height)
+
+    @staticmethod
+    def rgb(red, green, blue):
+        return (red << 16) | (green << 8) | blue
 
     def line(self, x1, y1, x2, y2, color):
         self.calls.append(("line", x1, y1, x2, y2, color))
+        dx, dy = abs(x2 - x1), -abs(y2 - y1)
+        sx, sy = (1 if x1 < x2 else -1), (1 if y1 < y2 else -1)
+        error = dx + dy
+        while True:
+            self.pixels[y1 * self.width + x1] = color
+            if x1 == x2 and y1 == y2:
+                break
+            twice = 2 * error
+            if twice >= dy:
+                error += dy
+                x1 += sx
+            if twice <= dx:
+                error += dx
+                y1 += sy
 
     def ellipse(self, x, y, rx, ry, color, fill):
         self.calls.append(("ellipse", x, y, rx, ry, color, fill))
+        for dy in range(-ry, ry + 1):
+            for dx in range(-rx, rx + 1):
+                if dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry:
+                    self.pixels[(y + dy) * self.width + x + dx] = color
 
-    def pixel(self, x, y, color):
+    def pixel(self, x, y, color=None):
+        if color is None:
+            return self.pixels[y * self.width + x]
         self.calls.append(("pixel", x, y, color))
+        self.pixels[y * self.width + x] = color
 
     def fill_rect(self, x, y, width, height, color):
         self.calls.append(("fill_rect", x, y, width, height, color))
+        for row in range(y, y + height):
+            self.pixels[row * self.width + x:row * self.width + x + width] = [color] * width
 
 
 class FakeLock:
@@ -52,7 +80,15 @@ class XmasTreeTest(unittest.TestCase):
         colors = types.ModuleType("gui.core.colors")
         widgets = types.ModuleType("gui.widgets")
         close_calls = []
-        widgets.CloseButton = lambda writer, **kwargs: close_calls.append((writer, kwargs))
+        class CloseButton:
+            def __init__(self, writer, **kwargs):
+                close_calls.append((writer, kwargs))
+                self.shown = False
+
+            def show(self):
+                self.shown = True
+
+        widgets.CloseButton = CloseButton
         modules = {
             "gui": types.ModuleType("gui"),
             "gui.core": types.ModuleType("gui.core"),
@@ -106,6 +142,8 @@ class XmasTreeTest(unittest.TestCase):
         landscape.after_open()
         self.assertTrue(portrait.registered)
         self.assertTrue(landscape.registered)
+        self.assertTrue(portrait.close_button.shown)
+        self.assertTrue(landscape.close_button.shown)
         self.assertEqual(portrait._point(0, 0), (319, 479))
         self.assertEqual(portrait._point(319, 479), (0, 0))
         self.assertEqual(landscape._point(0, 0), (0, 319))
@@ -157,9 +195,29 @@ class XmasTreeTest(unittest.TestCase):
                     self.assertEqual(rectangle_color(x + width // 2, y + 4), colors[ribbon])
                     self.assertEqual(rectangle_color(x + 4, y + height // 2), colors[ribbon])
 
+    def test_snow_moves_restores_gradient_and_avoids_obstacles(self):
+        for dimensions in ((320, 480), (480, 320)):
+            with self.subTest(dimensions=dimensions):
+                screen, display, colors = self.make_screen(*dimensions)
+                screen.after_open()
+                screen.snow = [(10, 10, False), (20, 20, False), (30, 478, False)]
+                obstacle = screen._point(20, 23)
+                display.pixel(*obstacle, colors["RED"])
+                screen._snow_step()
+                self.assertNotEqual(screen._sky_color(0), screen._sky_color(479))
+                self.assertEqual(display.pixel(*screen._point(10, 13)), colors["WHITE"])
+                self.assertEqual(display.pixel(*obstacle), colors["RED"])
+                self.assertFalse(screen.snow[1][2])
+                self.assertEqual(screen.snow[2][1], 2)
+                screen._snow_step()
+                self.assertEqual(display.pixel(*screen._point(10, 13)), screen._sky_color(13))
+                self.assertEqual(display.pixel(*screen._point(10, 16)), colors["WHITE"])
+                self.assertEqual(display.pixel(*obstacle), colors["RED"])
+
     def test_sparkle_toggles_and_locks_framebuffer(self):
         screen, display, namespace = self.make_screen(480, 320)
         screen.after_open()
+        screen.snow = []
         display.calls.clear()
         class StopAnimation(Exception):
             pass
