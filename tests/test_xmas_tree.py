@@ -96,13 +96,14 @@ class XmasTreeTest(unittest.TestCase):
         pads = []
 
         class Pad:
-            def __init__(self, writer, row, col, *, width, height, callback, args):
+            def __init__(self, writer, row, col, *, width, height, callback, args=()):
                 self.row, self.col, self.width, self.height = row, col, width, height
                 self.callback, self.args = callback, args
                 pads.append(self)
 
             def tap(self, row, col):
                 if self.row <= row <= self.row + self.height and self.col <= col <= self.col + self.width:
+                    self.rr, self.rc = row - self.row, col - self.col
                     self.callback(self, *self.args)
                     return True
                 return False
@@ -244,7 +245,7 @@ class XmasTreeTest(unittest.TestCase):
                 screen.after_open()
                 self.assertEqual([present[4] for present in screen.presents], [0, 1, 2])
                 pads = namespace["test_pads"]
-                self.assertEqual(len(pads), 3)
+                self.assertEqual(len(pads), 4)
                 for index, (x, y, width, height, _) in enumerate(screen.presents):
                     before = [present[4] for present in screen.presents]
                     col, row = screen._point(x + 4, y + 4)
@@ -257,7 +258,54 @@ class XmasTreeTest(unittest.TestCase):
                     self.assertFalse(pads[index].tap(0, 0))
                 screen.after_open()
                 self.assertEqual([present[4] for present in screen.presents], after)
-                self.assertEqual(len(pads), 3)
+                self.assertEqual(len(pads), 4)
+
+    def test_tapping_visible_branch_changes_only_that_tier(self):
+        for dimensions in ((320, 480), (480, 320)):
+            with self.subTest(dimensions=dimensions):
+                screen, display, namespace = self.make_screen(*dimensions)
+                screen.after_open()
+                screen.lit[0] = True
+                screen._ornament(0)
+                points = [(160, 375), (160, 290), (160, 150)]
+                ornaments = [display.pixel(*screen._point(x, y)) for x, y, _, _ in screen.ornaments]
+                present = display.pixel(*screen._point(58, 431))
+                snow = list(screen.snow)
+                colors = list(screen.branch_colors)
+                for index, (x, y) in enumerate(points):
+                    col, row = screen._point(x, y)
+                    self.assertTrue(screen.tree_pad.tap(row, col))
+                    self.assertNotEqual(screen.branch_colors[index], colors[index])
+                    self.assertEqual(display.pixel(col, row), screen.branch_colors[index])
+                    self.assertEqual(screen.branch_colors[:index] + screen.branch_colors[index + 1:],
+                                     colors[:index] + colors[index + 1:])
+                    self.assertEqual([display.pixel(*screen._point(px, py))
+                                      for px, py, _, _ in screen.ornaments], ornaments)
+                    self.assertEqual(display.pixel(*screen._point(58, 431)), present)
+                    self.assertEqual(screen.snow, snow)
+                    colors = list(screen.branch_colors)
+                col, row = screen._point(30, 150)
+                self.assertTrue(screen.tree_pad.tap(row, col))
+                self.assertEqual(screen.branch_colors, colors)
+                screen.after_open()
+                self.assertEqual(screen.branch_colors, colors)
+                self.assertEqual(len(namespace["test_pads"]), 4)
+
+    def test_branch_cycles_through_intermediate_green(self):
+        screen, display, namespace = self.make_screen(480, 320)
+        screen.after_open()
+        col, row = screen._point(160, 375)
+        initial = screen.branch_colors[0]
+        self.assertEqual(initial, namespace["LIGHTGREEN"])
+        screen.tree_pad.tap(row, col)
+        intermediate = screen.branch_colors[0]
+        self.assertEqual(intermediate, display.rgb(0, 176, 0))
+        self.assertEqual(display.pixel(col, row), intermediate)
+        screen.tree_pad.tap(row, col)
+        self.assertEqual(screen.branch_colors[0], namespace["GREEN"])
+        screen.tree_pad.tap(row, col)
+        screen.tree_pad.tap(row, col)
+        self.assertEqual(screen.branch_colors[0], initial)
 
     def test_snow_moves_restores_gradient_and_avoids_obstacles(self):
         for dimensions in ((320, 480), (480, 320)):

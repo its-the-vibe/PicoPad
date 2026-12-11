@@ -13,6 +13,9 @@ PRESENT_COLORS = (
     (RED, WHITE), (BLUE, YELLOW), (YELLOW, RED), (MAGENTA, WHITE), (CYAN, BLUE),
 )
 
+BRANCHES = ((44, 86, 43), (28, 70, 34), (15, 52, 25))
+BRANCH_COLORS = (DARKGREEN, LIGHTGREEN, ssd.rgb(0, 176, 0), GREEN)
+
 
 class XmasTreeScreen(Screen):
     def __init__(self, wri):
@@ -20,6 +23,7 @@ class XmasTreeScreen(Screen):
         self.close_button = CloseButton(wri, bgcolor=BLACK)
         width = min(ssd.width, ssd.height)
         height = max(ssd.width, ssd.height)
+        self.branch_colors = [LIGHTGREEN, ssd.rgb(0, 176, 0), GREEN]
         self.presents = []
         for x, y, box_width, box_height in ((17, 89, 19, 8), (40, 88, 19, 9), (63, 90, 19, 7)):
             present = (width * x // 100, height * y // 100,
@@ -29,6 +33,51 @@ class XmasTreeScreen(Screen):
             col, row, pad_width, pad_height = self._rect(*present)
             Pad(wri, row, col, width=pad_width, height=pad_height,
                 callback=self._change_present, args=(len(self.presents) - 1,))
+        half = width * BRANCHES[0][2] // 100
+        top = height * BRANCHES[2][0] // 100
+        bottom = height * BRANCHES[0][1] // 100
+        col, row, pad_width, pad_height = self._rect(width // 2 - half, top, 2 * half + 1, bottom - top)
+        self.tree_pad = Pad(wri, row, col, width=pad_width, height=pad_height,
+                            callback=self._change_branch)
+
+    def _change_branch(self, pad):
+        x, y = pad.col + pad.rc, pad.row + pad.rr
+        if ssd.width > ssd.height:
+            x, y = ssd.height - 1 - y, x
+        else:
+            x, y = ssd.width - 1 - x, ssd.height - 1 - y
+        width = min(ssd.width, ssd.height)
+        height = max(ssd.width, ssd.height)
+        for index in range(len(BRANCHES) - 1, -1, -1):
+            top, bottom, half_width = BRANCHES[index]
+            start = height * top // 100
+            end = height * bottom // 100
+            if start <= y < end:
+                half = (y - start) * (width * half_width // 100) // (end - start)
+                if width // 2 - half <= x <= width // 2 + half:
+                    color = BRANCH_COLORS.index(self.branch_colors[index])
+                    self.branch_colors[index] = BRANCH_COLORS[(color + 1) % len(BRANCH_COLORS)]
+                    self._draw_branches()
+                    self._draw_decorations()
+                    return
+
+    def _draw_branches(self):
+        width = min(ssd.width, ssd.height)
+        height = max(ssd.width, ssd.height)
+        cx = width // 2
+        for index, (top, bottom, half_width) in enumerate(BRANCHES):
+            start = height * top // 100
+            end = height * bottom // 100
+            for y in range(start, end):
+                half = (y - start) * (width * half_width // 100) // (end - start)
+                self._line(cx - half, y, cx + half, y, self.branch_colors[index])
+
+    def _draw_decorations(self):
+        for i in range(len(self.ornaments)):
+            self._ornament(i)
+        for x, y, box_width, box_height, color in self.presents:
+            box, ribbon = PRESENT_COLORS[color]
+            self._present(x, y, box_width, box_height, box, ribbon)
 
     def _point(self, x, y):
         if ssd.width > ssd.height:
@@ -134,16 +183,7 @@ class XmasTreeScreen(Screen):
         # Draw trunk and overlapping branches in portrait coordinates.
         for y in range(height * 83 // 100, height * 94 // 100):
             self._line(cx - width // 20, y, cx + width // 20, y, GREY)
-        for top, bottom, half_width, color in (
-            (44, 86, 43, DARKGREEN),
-            (28, 70, 34, LIGHTGREEN),
-            (15, 52, 25, GREEN),
-        ):
-            start = height * top // 100
-            end = height * bottom // 100
-            for y in range(start, end):
-                half = (y - start) * (width * half_width // 100) // (end - start)
-                self._line(cx - half, y, cx + half, y, color)
+        self._draw_branches()
 
         star_y = height * 12 // 100
         star_radius = max(4, width // 25)
@@ -152,11 +192,7 @@ class XmasTreeScreen(Screen):
         diagonal = star_radius * 2 // 3
         self._line(cx - diagonal, star_y - diagonal, cx + diagonal, star_y + diagonal, YELLOW)
         self._line(cx - diagonal, star_y + diagonal, cx + diagonal, star_y - diagonal, YELLOW)
-        for i in range(len(self.ornaments)):
-            self._ornament(i)
-        for x, y, box_width, box_height, color in self.presents:
-            box, ribbon = PRESENT_COLORS[color]
-            self._present(x, y, box_width, box_height, box, ribbon)
+        self._draw_decorations()
         self.close_button.show()
         self.snow = [((19 + i * 73) % (width - 1), (11 + i * 113) % (height - 1), False)
                      for i in range(20)]
