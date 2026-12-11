@@ -20,9 +20,6 @@ import gc
 
 bootstrap.bootstrap()
 
-from xmas_tree_screen import XmasTreeScreen
-from pixel_tree_screen import PixelTreeScreen
-
 wri = CWriter(ssd, font, GREEN, BLACK, verbose=False)
 
 import network_requests
@@ -33,6 +30,9 @@ tube_status = network_requests.tube_status()
 
 weather = network_requests.weather()
 gc.collect()
+
+from xmas_tree_screen import XmasTreeScreen
+from pixel_tree_screen import PixelTreeScreen
 
 # Defining a button in this way enables it to be re-used on
 # multiple Screen instances. Note that a Screen class is
