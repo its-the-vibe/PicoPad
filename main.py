@@ -63,6 +63,23 @@ def wrap_labels(wri, row, col, text, max_chars=52, height=None):
         result.append(Label(wri, row + len(result) * (height or wri.height), col, line))
     return result
 
+def menubutton(wri, row, col, cls_screen, text=""):
+    def fwd(button):
+        Screen.change(cls_screen)  # Callback
+
+    Button(wri, row, col, callback=fwd, text=text, height=50, width=80)
+class MenuScreen(Screen):
+    def __init__(self):
+        super().__init__()
+        menubutton(wri, 10, 10, QuoteScreen, text=" Morning Dash ")
+        menubutton(wri, 10, 250, XmasTreeScreen, text=" Xmas Tree ")
+        closebutton(wri)
+
+class XmasTreeScreen(Screen):
+    def __init__(self):
+        super().__init__()        
+        closebutton(wri)
+
 class QuoteScreen(Screen):
     def __init__(self):
         super().__init__()
@@ -116,7 +133,7 @@ class WeatherScreen(Screen):
         closebutton(wri)
 
 def main():
-    Screen.change(QuoteScreen)
+    Screen.change(MenuScreen)
 
 main()
 bootstrap.shutdown()
