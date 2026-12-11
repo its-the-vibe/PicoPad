@@ -26,6 +26,20 @@ class PixelTreeTest(unittest.TestCase):
                 self.shown = True
 
         widgets.CloseButton = CloseButton
+
+        class Pad:
+            def __init__(self, writer, row, col, *, width, height, callback):
+                self.row, self.col, self.width, self.height = row, col, width, height
+                self.callback = callback
+
+            def tap(self, row, col):
+                if self.row <= row <= self.row + self.height and self.col <= col <= self.col + self.width:
+                    self.rr, self.rc = row - self.row, col - self.col
+                    self.callback(self)
+                    return True
+                return False
+
+        widgets.Pad = Pad
         modules = {
             "gui": types.ModuleType("gui"),
             "gui.core": types.ModuleType("gui.core"),
@@ -56,11 +70,63 @@ class PixelTreeTest(unittest.TestCase):
                 self.assertEqual(transformed, ("fill_rect", 480 - y - height, x, height, width, color))
                 self.assertTrue(0 <= x and x + width <= 320)
                 self.assertTrue(0 <= y and y + height <= 480)
-        self.assertEqual(len(set(direct.pixels)), 8)
+        self.assertGreaterEqual(len(set(direct.pixels)), 9)
 
-    def test_blink_alternates_and_holds_refresh_lock(self):
+    def test_snow_stays_behind_tree_without_stars(self):
+        for dimensions in ((320, 480), (480, 320)):
+            with self.subTest(dimensions=dimensions):
+                screen, display, module = self.make_screen(*dimensions)
+                screen.after_open()
+                columns = max(len(row) for row in module.ART)
+
+                def block_color(x, y):
+                    x = screen.left + x * screen.scale
+                    y = screen.top + y * screen.scale
+                    if display.width > display.height:
+                        return display.pixel(y, display.height - 1 - x)
+                    return display.pixel(display.width - 1 - x, display.height - 1 - y)
+
+                for x, y in ((2, 1), (18, 1), (3, 5), (17, 7), (1, 12), (19, 13), (1, 19), (19, 19)):
+                    self.assertEqual(block_color(x, y), display.rgb(0, 8, 32))
+                self.assertEqual(block_color(columns // 2, 5), screen.palette["G"])
+                self.assertEqual(block_color(0, len(module.ART) - 1), display.rgb(200, 224, 240))
+                self.assertEqual(block_color(2, len(module.ART) - 1), screen.palette["R"])
+
+    def test_tapping_tree_toggles_pattern_but_sky_does_not(self):
+        for dimensions in ((320, 480), (480, 320)):
+            with self.subTest(dimensions=dimensions):
+                screen, display, _ = self.make_screen(*dimensions)
+                screen.after_open()
+                before = list(screen.lights)
+
+                def tap_block(x, y):
+                    x = screen.left + x * screen.scale + screen.scale // 2
+                    y = screen.top + y * screen.scale + screen.scale // 2
+                    if display.width > display.height:
+                        col, row = y, display.height - 1 - x
+                    else:
+                        col, row = display.width - 1 - x, display.height - 1 - y
+                    return screen.tree_pad.tap(row, col)
+
+                self.assertTrue(tap_block(0, 5))
+                self.assertEqual(screen.pattern, 0)
+                self.assertTrue(tap_block(screen.columns // 2, 5))
+                self.assertEqual(screen.pattern, 1)
+                self.assertEqual(screen.lights, before)
+                self.assertEqual(len(display.calls[-len(before):]), len(before))
+                self.assertEqual(display.calls[-len(before)][-1], 0xFFFFFF)
+                self.assertTrue(tap_block(screen.columns // 2, 5))
+                self.assertEqual(screen.pattern, 0)
+                self.assertEqual(display.calls[-len(before)][-1], before[0][2])
+                self.assertFalse(tap_block(screen.columns // 2, 32))
+                self.assertEqual(screen.pattern, 0)
+
+    def test_alternating_pattern_flips_light_groups_under_lock(self):
         screen, display, module = self.make_screen(480, 320)
         screen.after_open()
+        screen.pattern = 1
+        screen.phase = 0
+        before = list(screen.lights)
         display.calls.clear()
 
         class StopAnimation(Exception):
@@ -71,6 +137,8 @@ class PixelTreeTest(unittest.TestCase):
 
             async def sleep_ms(self, milliseconds):
                 self.count += 1
+                if milliseconds != 500:
+                    raise AssertionError("incorrect alternating interval")
                 if self.count > 2:
                     raise StopAnimation()
 
@@ -84,11 +152,62 @@ class PixelTreeTest(unittest.TestCase):
         screen._block = draw
         with self.assertRaises(StopAnimation):
             asyncio.run(screen.blink())
-        count = len(screen.lights)
+        count = len(before)
         self.assertEqual(len(display.calls), count * 2)
-        self.assertEqual(display.calls[0][-1], module.WHITE)
-        self.assertEqual(display.calls[count][-1], screen.lights[0][2])
-        self.assertEqual(display.calls[count + 1][-1], module.WHITE)
+        self.assertEqual(display.calls[0][-1], before[0][2])
+        self.assertEqual(display.calls[1][-1], module.WHITE)
+        self.assertEqual(display.calls[count][-1], module.WHITE)
+        self.assertEqual(display.calls[count + 1][-1], before[1][2])
+        self.assertEqual(screen.lights, before)
+
+    def test_lights_change_color_at_random_intervals_under_lock(self):
+        screen, display, module = self.make_screen(480, 320)
+        screen.after_open()
+        display.calls.clear()
+
+        class StopAnimation(Exception):
+            pass
+
+        class Clock:
+            delays = []
+
+            async def sleep_ms(self, milliseconds):
+                self.delays.append(milliseconds)
+                if len(self.delays) > 2:
+                    raise StopAnimation()
+
+        class Random:
+            values = iter((0, 0, 0, 650, 1, 1, 0))
+
+            def randrange(self, upper):
+                value = next(self.values)
+                self.assert_range(value, upper)
+                return value
+
+            @staticmethod
+            def assert_range(value, upper):
+                assert 0 <= value < upper
+
+        clock = Clock()
+        module.asyncio = clock
+        module.random = Random()
+        before = list(screen.lights)
+        original = screen._block
+
+        def draw(x, y, color):
+            self.assertTrue(FakeScreen.rfsh_lock.held)
+            original(x, y, color)
+
+        screen._block = draw
+        with self.assertRaises(StopAnimation):
+            asyncio.run(screen.blink())
+        self.assertEqual(clock.delays, [150, 800, 150])
+        self.assertEqual(len(display.calls), 2)
+        for i in (0, 1):
+            self.assertNotEqual(screen.lights[i][2], before[i][2])
+            self.assertEqual(display.calls[i][-1], screen.lights[i][2])
+            self.assertIn(screen.lights[i][2], screen.light_colors)
+        self.assertEqual(screen.lights[2:], before[2:])
 
 
 if __name__ == "__main__":
