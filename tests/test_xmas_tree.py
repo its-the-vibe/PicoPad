@@ -89,6 +89,21 @@ class XmasTreeTest(unittest.TestCase):
                 self.shown = True
 
         widgets.CloseButton = CloseButton
+        pads = []
+
+        class Pad:
+            def __init__(self, writer, row, col, *, width, height, callback, args):
+                self.row, self.col, self.width, self.height = row, col, width, height
+                self.callback, self.args = callback, args
+                pads.append(self)
+
+            def tap(self, row, col):
+                if self.row <= row <= self.row + self.height and self.col <= col <= self.col + self.width:
+                    self.callback(self, *self.args)
+                    return True
+                return False
+
+        widgets.Pad = Pad
         modules = {
             "gui": types.ModuleType("gui"),
             "gui.core": types.ModuleType("gui.core"),
@@ -103,6 +118,16 @@ class XmasTreeTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, modules):
             spec.loader.exec_module(module)
+        class Random:
+            count = 0
+
+            def randrange(self, upper):
+                value = self.count % upper
+                self.count += 1
+                return value
+
+        module.random = Random()
+        module.test_pads = pads
         writer = object()
         screen = module.XmasTreeScreen(writer)
         self.assertEqual(close_calls, [(writer, {"bgcolor": colors.BLACK})])
@@ -194,6 +219,28 @@ class XmasTreeTest(unittest.TestCase):
                     self.assertEqual(rectangle_color(x + 4, y + 4), colors[box])
                     self.assertEqual(rectangle_color(x + width // 2, y + 4), colors[ribbon])
                     self.assertEqual(rectangle_color(x + 4, y + height // 2), colors[ribbon])
+
+    def test_tapping_each_present_changes_only_its_color_in_both_orientations(self):
+        for dimensions in ((320, 480), (480, 320)):
+            with self.subTest(dimensions=dimensions):
+                screen, display, namespace = self.make_screen(*dimensions)
+                screen.after_open()
+                self.assertEqual([present[4] for present in screen.presents], [0, 1, 2])
+                pads = namespace["test_pads"]
+                self.assertEqual(len(pads), 3)
+                for index, (x, y, width, height, _) in enumerate(screen.presents):
+                    before = [present[4] for present in screen.presents]
+                    col, row = screen._point(x + 4, y + 4)
+                    self.assertTrue(pads[index].tap(row, col))
+                    after = [present[4] for present in screen.presents]
+                    self.assertNotEqual(before[index], after[index])
+                    self.assertEqual(before[:index] + before[index + 1:],
+                                     after[:index] + after[index + 1:])
+                    self.assertEqual(display.pixel(col, row), namespace["PRESENT_COLORS"][after[index]][0])
+                    self.assertFalse(pads[index].tap(0, 0))
+                screen.after_open()
+                self.assertEqual([present[4] for present in screen.presents], after)
+                self.assertEqual(len(pads), 3)
 
     def test_snow_moves_restores_gradient_and_avoids_obstacles(self):
         for dimensions in ((320, 480), (480, 320)):

@@ -6,13 +6,29 @@ from gui.core.colors import (
     BLACK, BLUE, CYAN, DARKBLUE, DARKGREEN, GREEN, GREY, LIGHTGREEN, LIGHTRED,
     MAGENTA, RED, WHITE, YELLOW,
 )
-from gui.widgets import CloseButton
+from gui.widgets import CloseButton, Pad
+
+
+PRESENT_COLORS = (
+    (RED, WHITE), (BLUE, YELLOW), (YELLOW, RED), (MAGENTA, WHITE), (CYAN, BLUE),
+)
 
 
 class XmasTreeScreen(Screen):
     def __init__(self, wri):
         super().__init__()
         self.close_button = CloseButton(wri, bgcolor=BLACK)
+        width = min(ssd.width, ssd.height)
+        height = max(ssd.width, ssd.height)
+        self.presents = []
+        for x, y, box_width, box_height in ((17, 89, 19, 8), (40, 88, 19, 9), (63, 90, 19, 7)):
+            present = (width * x // 100, height * y // 100,
+                       width * box_width // 100, height * box_height // 100)
+            self.presents.append([present[0], present[1], present[2], present[3],
+                                  random.randrange(len(PRESENT_COLORS))])
+            col, row, pad_width, pad_height = self._rect(*present)
+            Pad(wri, row, col, width=pad_width, height=pad_height,
+                callback=self._change_present, args=(len(self.presents) - 1,))
 
     def _point(self, x, y):
         if ssd.width > ssd.height:
@@ -24,10 +40,23 @@ class XmasTreeScreen(Screen):
         x2, y2 = self._point(x2, y2)
         ssd.line(x1, y1, x2, y2, color)
 
-    def _fill_rect(self, x, y, width, height, color):
+    def _rect(self, x, y, width, height):
         x1, y1 = self._point(x, y)
         x2, y2 = self._point(x + width - 1, y + height - 1)
-        ssd.fill_rect(min(x1, x2), min(y1, y2), abs(x2 - x1) + 1, abs(y2 - y1) + 1, color)
+        return min(x1, x2), min(y1, y2), abs(x2 - x1) + 1, abs(y2 - y1) + 1
+
+    def _fill_rect(self, x, y, width, height, color):
+        col, row, rect_width, rect_height = self._rect(x, y, width, height)
+        ssd.fill_rect(col, row, rect_width, rect_height, color)
+
+    def _change_present(self, pad, index):
+        present = self.presents[index]
+        color = random.randrange(len(PRESENT_COLORS) - 1)
+        if color >= present[4]:
+            color += 1
+        present[4] = color
+        box, ribbon = PRESENT_COLORS[color]
+        self._present(present[0], present[1], present[2], present[3], box, ribbon)
 
     def _present(self, x, y, width, height, color, ribbon):
         self._fill_rect(x, y, width, height, color)
@@ -125,13 +154,9 @@ class XmasTreeScreen(Screen):
         self._line(cx - diagonal, star_y + diagonal, cx + diagonal, star_y - diagonal, YELLOW)
         for i in range(len(self.ornaments)):
             self._ornament(i)
-        for x, y, box_width, box_height, color, ribbon in (
-            (17, 89, 19, 8, RED, WHITE),
-            (40, 88, 19, 9, BLUE, YELLOW),
-            (63, 90, 19, 7, YELLOW, RED),
-        ):
-            self._present(width * x // 100, height * y // 100,
-                          width * box_width // 100, height * box_height // 100, color, ribbon)
+        for x, y, box_width, box_height, color in self.presents:
+            box, ribbon = PRESENT_COLORS[color]
+            self._present(x, y, box_width, box_height, box, ribbon)
         self.close_button.show()
         self.snow = [((19 + i * 73) % (width - 1), (11 + i * 113) % (height - 1), False)
                      for i in range(20)]
