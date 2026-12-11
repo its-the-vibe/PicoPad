@@ -21,6 +21,7 @@ class PixelTreeTest(unittest.TestCase):
         class CloseButton:
             def __init__(self, writer, bgcolor):
                 self.shown = False
+                self.row, self.col, self.width, self.height = 4, display.width - 34, 30, 30
 
             def show(self):
                 self.shown = True
@@ -121,6 +122,28 @@ class PixelTreeTest(unittest.TestCase):
                 self.assertFalse(tap_block(screen.columns // 2, 32))
                 self.assertEqual(screen.pattern, 0)
 
+    def test_snow_moves_wraps_and_avoids_tree_and_close_button(self):
+        for dimensions in ((320, 480), (480, 320)):
+            with self.subTest(dimensions=dimensions):
+                screen, display, module = self.make_screen(*dimensions)
+                screen.after_open()
+                screen.snow = [(0, 0, False), (screen.columns // 2, 4, False),
+                               (1, len(module.ART) - 1, False), (2, 5, False)]
+                x, y, size = screen._snow_rect(2, 6)
+                screen.close_button.col, screen.close_button.row = x, y
+                display.fill_rect(x, y, size, size, module.WHITE)
+                screen._snow_step()
+                first = screen._snow_rect(0, 1)
+                self.assertEqual(display.pixel(*first[:2]), module.WHITE)
+                self.assertFalse(screen.snow[1][2])
+                self.assertEqual(screen.snow[2][1], 0)
+                self.assertFalse(screen.snow[3][2])
+                self.assertEqual(display.pixel(x, y), module.WHITE)
+                screen._snow_step()
+                self.assertEqual(display.pixel(*first[:2]), screen.sky)
+                self.assertEqual(display.pixel(*screen._snow_rect(0, 2)[:2]), module.WHITE)
+                self.assertEqual(display.pixel(x, y), module.WHITE)
+
     def test_alternating_pattern_flips_light_groups_under_lock(self):
         screen, display, module = self.make_screen(480, 320)
         screen.after_open()
@@ -133,16 +156,20 @@ class PixelTreeTest(unittest.TestCase):
             pass
 
         class Clock:
-            count = 0
+            elapsed = 0
 
             async def sleep_ms(self, milliseconds):
-                self.count += 1
-                if milliseconds != 500:
-                    raise AssertionError("incorrect alternating interval")
-                if self.count > 2:
+                if self.elapsed >= 1000:
                     raise StopAnimation()
+                self.elapsed += milliseconds
 
         module.asyncio = Clock()
+        snow_times = []
+        def snow_step():
+            self.assertTrue(FakeScreen.rfsh_lock.held)
+            snow_times.append(module.asyncio.elapsed)
+
+        screen._snow_step = snow_step
         original = screen._block
 
         def draw(x, y, color):
@@ -159,6 +186,7 @@ class PixelTreeTest(unittest.TestCase):
         self.assertEqual(display.calls[count][-1], module.WHITE)
         self.assertEqual(display.calls[count + 1][-1], before[1][2])
         self.assertEqual(screen.lights, before)
+        self.assertEqual(snow_times, [200, 400, 600, 800, 1000])
 
     def test_lights_change_color_at_random_intervals_under_lock(self):
         screen, display, module = self.make_screen(480, 320)
@@ -172,9 +200,9 @@ class PixelTreeTest(unittest.TestCase):
             delays = []
 
             async def sleep_ms(self, milliseconds):
-                self.delays.append(milliseconds)
-                if len(self.delays) > 2:
+                if sum(self.delays) >= 950:
                     raise StopAnimation()
+                self.delays.append(milliseconds)
 
         class Random:
             values = iter((0, 0, 0, 650, 1, 1, 0))
@@ -191,6 +219,8 @@ class PixelTreeTest(unittest.TestCase):
         clock = Clock()
         module.asyncio = clock
         module.random = Random()
+        snow_times = []
+        screen._snow_step = lambda: snow_times.append(sum(clock.delays))
         before = list(screen.lights)
         original = screen._block
 
@@ -201,7 +231,8 @@ class PixelTreeTest(unittest.TestCase):
         screen._block = draw
         with self.assertRaises(StopAnimation):
             asyncio.run(screen.blink())
-        self.assertEqual(clock.delays, [150, 800, 150])
+        self.assertEqual(snow_times, [200, 400, 600, 800])
+        self.assertEqual(sum(clock.delays), 950)
         self.assertEqual(len(display.calls), 2)
         for i in (0, 1):
             self.assertNotEqual(screen.lights[i][2], before[i][2])

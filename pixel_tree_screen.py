@@ -109,11 +109,42 @@ class PixelTreeScreen(Screen):
             ssd.fill_rect(ssd.width - x - self.scale, ssd.height - y - self.scale,
                           self.scale, self.scale, color)
 
+    def _snow_rect(self, col, row):
+        size = max(2, self.scale // 3)
+        x = self.left + col * self.scale + (self.scale - size) // 2
+        y = self.top + row * self.scale + (self.scale - size) // 2
+        if ssd.width > ssd.height:
+            return y, ssd.height - x - size, size
+        return ssd.width - x - size, ssd.height - y - size, size
+
+    def _snow_clear_of_button(self, x, y, size):
+        button = self.close_button
+        return (x + size <= button.col or x >= button.col + button.width or
+                y + size <= button.row or y >= button.row + button.height)
+
+    def _snow_step(self):
+        for col, row, visible in self.snow:
+            if visible:
+                x, y, size = self._snow_rect(col, row)
+                if self._snow_clear_of_button(x, y, size) and ssd.pixel(x, y) == WHITE:
+                    ssd.fill_rect(x, y, size, size, self.sky)
+
+        updated = []
+        for col, row, _ in self.snow:
+            row = (row + 1) % len(ART)
+            x, y, size = self._snow_rect(col, row)
+            visible = self._snow_clear_of_button(x, y, size) and ssd.pixel(x, y) == self.sky
+            if visible:
+                ssd.fill_rect(x, y, size, size, WHITE)
+            updated.append((col, row, visible))
+        self.snow = updated
+
     def after_open(self):
         width = min(ssd.width, ssd.height)
         height = max(ssd.width, ssd.height)
         self.lights = []
-        ssd.fill(ssd.rgb(0, 8, 32))
+        self.sky = ssd.rgb(0, 8, 32)
+        ssd.fill(self.sky)
         snow_y = self.top + len(ART) * self.scale
         snow = ssd.rgb(200, 224, 240)
         if ssd.width > ssd.height:
@@ -132,21 +163,33 @@ class PixelTreeScreen(Screen):
         if self.pattern:
             self._draw_lights()
         self.close_button.show()
+        self.snow = [((i * 5 + 1) % self.columns, (i * 11) % len(ART), False)
+                     for i in range(12)]
         self.reg_task(self.blink(), True)
 
     async def blink(self):
+        snow_wait = 200
         while True:
-            await asyncio.sleep_ms(500 if self.pattern else 150 + random.randrange(651))
-            async with Screen.rfsh_lock:
-                if self.pattern:
-                    self.phase = 1 - self.phase
-                    self._draw_lights()
-                else:
-                    index = random.randrange(len(self.lights))
-                    x, y, previous = self.lights[index]
-                    color_index = random.randrange(len(self.light_colors) - 1)
-                    if color_index >= self.light_colors.index(previous):
-                        color_index += 1
-                    color = self.light_colors[color_index]
-                    self._block(x, y, color)
-                    self.lights[index] = (x, y, color)
+            light_wait = 500 if self.pattern else 150 + random.randrange(651)
+            while light_wait:
+                delay = min(light_wait, snow_wait)
+                await asyncio.sleep_ms(delay)
+                light_wait -= delay
+                snow_wait -= delay
+                async with Screen.rfsh_lock:
+                    if not snow_wait:
+                        self._snow_step()
+                        snow_wait = 200
+                    if not light_wait:
+                        if self.pattern:
+                            self.phase = 1 - self.phase
+                            self._draw_lights()
+                        else:
+                            index = random.randrange(len(self.lights))
+                            x, y, previous = self.lights[index]
+                            color_index = random.randrange(len(self.light_colors) - 1)
+                            if color_index >= self.light_colors.index(previous):
+                                color_index += 1
+                            color = self.light_colors[color_index]
+                            self._block(x, y, color)
+                            self.lights[index] = (x, y, color)
