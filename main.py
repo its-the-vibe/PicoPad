@@ -71,8 +71,11 @@ def menubutton(wri, row, col, cls_screen, text=""):
 class MenuScreen(Screen):
     def __init__(self):
         super().__init__()
-        menubutton(wri, 10, 10, QuoteScreen, text=" Morning Dash ")
-        menubutton(wri, 10, 250, XmasTreeScreen, text=" Xmas Tree ")
+        start_row = 20
+        start_col = 20
+        spacing = 240
+        menubutton(wri, start_row, start_col, QuoteScreen, text=" Morning Dash ")
+        menubutton(wri, start_row, start_col + spacing, XmasTreeScreen, text=" Xmas Tree ")
         closebutton(wri)
 
 class XmasTreeScreen(Screen):
