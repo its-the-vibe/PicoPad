@@ -17,6 +17,7 @@ import gui.fonts.font10 as font
 from gui.core.colors import *
 import bootstrap
 import gc
+import sys
 
 bootstrap.bootstrap()
 
@@ -33,6 +34,10 @@ gc.collect()
 
 from xmas_tree_screen import XmasTreeScreen
 from pixel_tree_screen import PixelTreeScreen
+from system_screen import SystemScreen
+from system_hardware import PicoSystem, DesktopSystem
+
+system = PicoSystem() if sys.platform == "rp2" else DesktopSystem()
 
 # Defining a button in this way enables it to be re-used on
 # multiple Screen instances. Note that a Screen class is
@@ -79,6 +84,8 @@ class MenuScreen(Screen):
         spacing = 240
         menubutton(wri, start_row, start_col, QuoteScreen, text=" Morning Dash ")
         menubutton(wri, start_row, start_col + spacing, XmasMenuScreen, text=" Xmas ")
+        menubutton(wri, start_row + 70, start_col, SystemScreen, text=" System ",
+                   screen_args=(wri, system))
         closebutton(wri)
 
 class XmasMenuScreen(Screen):

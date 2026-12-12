@@ -3,6 +3,8 @@
         "main.py",
         "xmas_tree_screen.py",
         "pixel_tree_screen.py",
+        "system_screen.py",
+        "system_hardware.py",
         "ili9486_16bit.py",
         "wifi.py",
         "network_requests.py"

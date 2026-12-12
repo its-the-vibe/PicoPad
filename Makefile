@@ -17,9 +17,11 @@ bootstrap:
 deploy:
 	mpremote fs cp xmas_tree_screen.py :xmas_tree_screen.py
 	mpremote fs cp pixel_tree_screen.py :pixel_tree_screen.py
+	mpremote fs cp system_screen.py :system_screen.py
+	mpremote fs cp system_hardware.py :system_hardware.py
 	mpremote fs cp main.py :main.py
 	mpremote fs cp secrets.py :secrets.py
-	mpremote fs cp touch_setup.py :touch_setup.py
+	mpremote fs cp touch_setup.pico.py :touch_setup.py
 	mpremote fs cp ili9486_16bit.py :ili9486_16bit.py
 	mpremote fs cp wifi.py :wifi.py
 	mpremote run main.py
@@ -27,4 +29,6 @@ deploy:
 dev:
 	$(MPREMOTE) fs cp xmas_tree_screen.py :xmas_tree_screen.py
 	$(MPREMOTE) fs cp pixel_tree_screen.py :pixel_tree_screen.py
+	$(MPREMOTE) fs cp system_screen.py :system_screen.py
+	$(MPREMOTE) fs cp system_hardware.py :system_hardware.py
 	$(MPREMOTE) run main.py

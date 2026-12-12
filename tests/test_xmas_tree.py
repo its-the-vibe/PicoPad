@@ -156,18 +156,21 @@ class XmasTreeTest(unittest.TestCase):
             buttons.append(kwargs["callback"])
 
         writer = object()
-        quote, xmas, pixel = object(), object(), object()
+        quote, xmas, pixel, system_screen, system = (object() for _ in range(5))
         namespace = {
             "Screen": MenuBase, "Button": button, "wri": writer,
             "QuoteScreen": quote, "XmasTreeScreen": xmas, "PixelTreeScreen": pixel,
+            "SystemScreen": system_screen, "system": system,
             "closebutton": lambda writer: closes.append(writer),
         }
         exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), namespace)
         namespace["MenuScreen"]()
-        self.assertEqual(len(buttons), 2)
+        self.assertEqual(len(buttons), 3)
         for callback in buttons:
             callback(None)
-        self.assertEqual(changes, [(quote, {"args": ()}), (namespace["XmasMenuScreen"], {"args": ()})])
+        self.assertEqual(changes, [(quote, {"args": ()}),
+                                   (namespace["XmasMenuScreen"], {"args": ()}),
+                                   (system_screen, {"args": (writer, system)})])
         buttons.clear()
         changes.clear()
         namespace["XmasMenuScreen"]()
